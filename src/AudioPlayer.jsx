@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import './style.css';
 import { YOUTUBE_API_KEY, asset } from './config.js';
 import Icon from './Icon.jsx';
+import { extractAudio } from './extractAudio.js';
 
 /* global YT */
 
@@ -27,6 +28,7 @@ const AudioPlayer = () => {
   const iframeRef = useRef(null);
   const analyserRef = useRef(null);
   const youTubeTimerRef = useRef(null);
+  const localUrlsRef = useRef([]);
   
   const [progress, setProgress] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -44,7 +46,6 @@ const AudioPlayer = () => {
   const [folderName, setFolderName] = useState('');
   const [, setCurrentMediaType] = useState('audio');
   const [extractingAudio, setExtractingAudio] = useState(false);
-  const [extractProgress, setExtractProgress] = useState(0);
   
   // Search states
   const [searchQuery, setSearchQuery] = useState('');
@@ -93,136 +94,31 @@ const AudioPlayer = () => {
     return 'audio';
   };
 
-  // Extraire l'audio d'une vidéo - VERSION SIMPLIFIÉE ET FONCTIONNELLE
-  const extractAudioFromVideo = async (videoFile, track) => {
-    return new Promise((resolve, reject) => {
-      setExtractingAudio(true);
-      setExtractProgress(0);
-      
-      const video = document.createElement('video');
-      video.src = URL.createObjectURL(videoFile);
-      video.crossOrigin = 'anonymous';
-      video.preload = 'metadata';
-      
-      let mediaRecorder = null;
-      let chunks = [];
-      let progressInterval = null;
-      let timeoutId = null;
-      
-      video.onloadedmetadata = () => {
-        const duration = video.duration;
-        
-        // Créer un contexte audio
-        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
-        const source = audioContext.createMediaElementSource(video);
-        const destination = audioContext.createMediaStreamDestination();
-        source.connect(destination);
-        
-        // Configurer le MediaRecorder pour capturer l'audio
-        mediaRecorder = new MediaRecorder(destination.stream, {
-          mimeType: MediaRecorder.isTypeSupported('audio/mp3') ? 'audio/mp3' : 'audio/webm'
-        });
-        
-        mediaRecorder.ondataavailable = (e) => {
-          if (e.data.size > 0) {
-            chunks.push(e.data);
-          }
-        };
-        
-        mediaRecorder.onstop = () => {
-          // Nettoyer les timers et intervalles
-          if (progressInterval) clearInterval(progressInterval);
-          if (timeoutId) clearTimeout(timeoutId);
-          
-          // Créer le blob audio
-          const mimeType = MediaRecorder.isTypeSupported('audio/mp3') ? 'audio/mp3' : 'audio/webm';
-          const audioBlob = new Blob(chunks, { type: mimeType });
-          const audioUrl = URL.createObjectURL(audioBlob);
-          
-          // Nettoyer
-          URL.revokeObjectURL(video.src);
-          audioContext.close();
-          
-          resolve({
-            title: track.title,
-            artist: track.artist,
-            src: audioUrl,
-            blob: audioBlob,
-            type: 'audio',
-            isExtracted: true,
-            originalFile: videoFile,
-            fileSize: audioBlob.size
-          });
-          
-          setExtractingAudio(false);
-          setExtractProgress(0);
-        };
-        
-        // Démarrer l'enregistrement
-        mediaRecorder.start(1000); // Collecter des chunks toutes les secondes
-        
-        // Jouer la vidéo (mute pour ne pas entendre)
-        video.muted = true;
-        video.play();
-        
-        // Mettre à jour la progression
-        progressInterval = setInterval(() => {
-          if (video.currentTime) {
-            const percent = (video.currentTime / duration) * 100;
-            setExtractProgress(Math.min(percent, 100));
-          }
-        }, 100);
-        
-        // Arrêter l'enregistrement après la durée de la vidéo
-        timeoutId = setTimeout(() => {
-          if (mediaRecorder && mediaRecorder.state === 'recording') {
-            mediaRecorder.stop();
-          }
-          video.pause();
-          video.currentTime = 0;
-        }, duration * 1000);
-      };
-      
-      video.onerror = () => {
-        if (progressInterval) clearInterval(progressInterval);
-        if (timeoutId) clearTimeout(timeoutId);
-        setExtractingAudio(false);
-        reject(new Error('Error loading video'));
-      };
-    });
-  };
-
-  // Extraire l'audio pour un fichier vidéo
+  // Extraire l'audio d'une vidéo et l'ajouter juste après elle dans la playlist
   const handleExtractAudio = async (trackIndex) => {
     const track = localTracks[trackIndex];
-    if (track.type !== 'video' || track.isExtracted) return;
-    
+    setExtractingAudio(true);
     try {
-      const extractedTrack = await extractAudioFromVideo(track.file, track);
-      
-      // Ajouter la piste extraite à la playlist
-      const newTracks = [...localTracks];
-      newTracks.splice(trackIndex + 1, 0, extractedTrack);
-      setLocalTracks(newTracks);
-      
-      // Demander le téléchargement
-      const userConfirmed = window.confirm(
-        `Audio extrait.\n\n${track.title}\nTaille : ${formatFileSize(extractedTrack.fileSize)}\n\nLe télécharger ?`
-      );
-      
-      if (userConfirmed) {
-        const a = document.createElement('a');
-        a.href = extractedTrack.src;
-        a.download = `${track.title}_extracted_audio.mp3`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-      }
+      const blob = await extractAudio(track.file, track.src);
+      // D'autres fichiers ont été ouverts entre-temps : le résultat n'a plus sa place
+      if (!localUrlsRef.current.includes(track.src)) return;
+
+      const extractedTrack = {
+        title: track.title,
+        artist: track.artist,
+        src: URL.createObjectURL(blob),
+        type: 'audio',
+        isExtracted: true,
+        fileSize: blob.size
+      };
+      setLocalTracks((list) => [...list.slice(0, trackIndex + 1), extractedTrack, ...list.slice(trackIndex + 1)]);
+      // Le morceau en cours garde sa place s'il est plus bas dans la liste
+      setCurrentTrackIndex((index) => (index > trackIndex ? index + 1 : index));
     } catch (error) {
       console.error('Extraction error:', error);
-      alert("L'extraction a échoué. Réessayez avec un autre fichier.");
+      alert(error.message);
+    } finally {
       setExtractingAudio(false);
-      setExtractProgress(0);
     }
   };
 
@@ -231,7 +127,7 @@ const AudioPlayer = () => {
     if (track.src) {
       const a = document.createElement('a');
       a.href = track.src;
-      a.download = `${track.title}.mp3`;
+      a.download = `${track.title}.wav`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -346,15 +242,11 @@ const AudioPlayer = () => {
     input.click();
   };
 
-  // Nettoyer les URLs
+  // Libérer uniquement les fichiers retirés de la playlist
   useEffect(() => {
-    return () => {
-      localTracks.forEach(track => {
-        if (track.src && track.src.startsWith('blob:')) {
-          URL.revokeObjectURL(track.src);
-        }
-      });
-    };
+    const urls = localTracks.map((track) => track.src);
+    localUrlsRef.current.filter((url) => !urls.includes(url)).forEach((url) => URL.revokeObjectURL(url));
+    localUrlsRef.current = urls;
   }, [localTracks]);
 
   const nextTrack = useCallback(() => {
@@ -607,16 +499,18 @@ const AudioPlayer = () => {
     }
   }, [showYouTubePlayer, currentYouTubeId]);
 
+  // Dépend du fichier et non de la liste : ajouter un morceau ne relance pas celui en cours
+  const currentSrc = tracks[currentTrackIndex]?.src;
   useEffect(() => {
-    if (!isYouTubeMode && audioRef.current && tracks[currentTrackIndex]) {
+    if (!isYouTubeMode && audioRef.current && currentSrc) {
       const audio = audioRef.current;
-      audio.src = tracks[currentTrackIndex].src;
+      audio.src = currentSrc;
       audio.load();
       if (isPlaying) {
         audio.play().catch(() => {});
       }
     }
-  }, [currentTrackIndex, isYouTubeMode, tracks]);
+  }, [currentSrc, isYouTubeMode]);
 
   useEffect(() => {
     if (!isYouTubeMode) {
@@ -851,8 +745,8 @@ const AudioPlayer = () => {
 
             {extractingAudio && (
               <div className="notice" role="status">
-                Extraction de l'audio : {Math.round(extractProgress)} %
-                <progress max="100" value={extractProgress}></progress>
+                Extraction de l'audio…
+                <progress></progress>
               </div>
             )}
 

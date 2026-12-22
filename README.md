@@ -20,8 +20,8 @@ Un lecteur audio/vidéo professionnel avec extraction audio intégrée, recherch
 - Lecture directement dans le lecteur
 
 ###  Extraction audio
-- Extraire l'audio de n'importe quelle vidéo
-- Conversion automatique en MP3
+- Extraire l'audio d'une vidéo lisible par le navigateur (30 minutes et 1 Go maximum)
+- Conversion automatique en WAV
 - Téléchargement du fichier extrait
 
 ###  Interface DJ
