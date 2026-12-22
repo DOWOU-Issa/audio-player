@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import './style.css';
 import { YOUTUBE_API_KEY, asset } from './config.js';
+import Icon from './Icon.jsx';
 
 /* global YT */
 
@@ -24,7 +25,8 @@ const AudioPlayer = () => {
   const audioRef = useRef(null);
   const canvasRef = useRef(null);
   const iframeRef = useRef(null);
-  const animationRef = useRef(null);
+  const analyserRef = useRef(null);
+  const youTubeTimerRef = useRef(null);
   
   const [progress, setProgress] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -34,11 +36,12 @@ const AudioPlayer = () => {
   const [shuffle, setShuffle] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [volume, setVolume] = useState(1);
+  const [playbackRate, setPlaybackRate] = useState(1);
   
   // Local media files states
   const [localTracks, setLocalTracks] = useState([]);
   const [, setIsLocalMode] = useState(true);
-  const [folderName, setFolderName] = useState('No folder selected');
+  const [folderName, setFolderName] = useState('');
   const [, setCurrentMediaType] = useState('audio');
   const [extractingAudio, setExtractingAudio] = useState(false);
   const [extractProgress, setExtractProgress] = useState(0);
@@ -57,7 +60,6 @@ const AudioPlayer = () => {
   const [currentYouTubeArtist, setCurrentYouTubeArtist] = useState('');
   const [showYouTubePlayer, setShowYouTubePlayer] = useState(false);
   const [youTubePlayer, setYouTubePlayer] = useState(null);
-  const [youTubeVolume, setYouTubeVolume] = useState(100);
 
   // Formats supportés
   const SUPPORTED_FORMATS = {
@@ -79,9 +81,9 @@ const AudioPlayer = () => {
   // Formater la taille du fichier
   const formatFileSize = (bytes) => {
     if (!bytes) return '';
-    if (bytes < 1024) return bytes + ' B';
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    if (bytes < 1024) return bytes + ' o';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' Ko';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' Mo';
   };
 
   // Détecter le type de média
@@ -89,12 +91,6 @@ const AudioPlayer = () => {
     const ext = filename.split('.').pop().toLowerCase();
     if (SUPPORTED_FORMATS.video.includes(ext)) return 'video';
     return 'audio';
-  };
-
-  // Obtenir l'icône
-  const getMediaIcon = (type, isExtracted = false) => {
-    if (isExtracted) return '🎧';
-    return type === 'video' ? '🎬' : '🎵';
   };
 
   // Extraire l'audio d'une vidéo - VERSION SIMPLIFIÉE ET FONCTIONNELLE
@@ -211,7 +207,7 @@ const AudioPlayer = () => {
       
       // Demander le téléchargement
       const userConfirmed = window.confirm(
-        `✅ Audio extracted successfully!\n\n📁 ${track.title}\n📦 Size: ${formatFileSize(extractedTrack.fileSize)}\n\nDo you want to download it?`
+        `Audio extrait.\n\n${track.title}\nTaille : ${formatFileSize(extractedTrack.fileSize)}\n\nLe télécharger ?`
       );
       
       if (userConfirmed) {
@@ -224,7 +220,7 @@ const AudioPlayer = () => {
       }
     } catch (error) {
       console.error('Extraction error:', error);
-      alert('Error extracting audio. Please try again.');
+      alert("L'extraction a échoué. Réessayez avec un autre fichier.");
       setExtractingAudio(false);
       setExtractProgress(0);
     }
@@ -240,7 +236,7 @@ const AudioPlayer = () => {
       a.click();
       document.body.removeChild(a);
     } else {
-      alert('This track cannot be downloaded directly.');
+      alert('Ce morceau ne peut pas être téléchargé.');
     }
   };
 
@@ -261,7 +257,7 @@ const AudioPlayer = () => {
         });
         
         if (mediaFiles.length === 0) {
-          alert(`No supported media files found.\n\nSupported formats:\nAudio: ${SUPPORTED_FORMATS.audio.join(', ')}\nVideo: ${SUPPORTED_FORMATS.video.join(', ')}`);
+          alert(`Aucun fichier compatible dans ce dossier.\n\nFormats acceptés :\nAudio : ${SUPPORTED_FORMATS.audio.join(', ')}\nVidéo : ${SUPPORTED_FORMATS.video.join(', ')}`);
           return;
         }
         
@@ -270,7 +266,7 @@ const AudioPlayer = () => {
           return {
             id: index,
             title: file.name.replace(/\.[^/.]+$/, ""),
-            artist: mediaType === 'video' ? "Video File" : "Audio File",
+            artist: mediaType === 'video' ? "Fichier vidéo" : "Fichier audio",
             src: URL.createObjectURL(file),
             file: file,
             type: mediaType,
@@ -285,7 +281,7 @@ const AudioPlayer = () => {
         setIsYouTubeMode(false);
         setShowYouTubePlayer(false);
         setCurrentMediaType(newTracks[0]?.type || 'audio');
-        setFolderName(mediaFiles[0]?.webkitRelativePath?.split('/')[0] || 'Selected Folder');
+        setFolderName(mediaFiles[0]?.webkitRelativePath?.split('/')[0] || 'Dossier choisi');
         
         if (audioRef.current && newTracks[0]) {
           audioRef.current.src = newTracks[0].src;
@@ -296,7 +292,7 @@ const AudioPlayer = () => {
       input.click();
     } catch (error) {
       console.error('Error selecting folder:', error);
-      alert('Error selecting folder. Please try again.');
+      alert("Le dossier n'a pas pu être ouvert. Réessayez.");
     }
   };
 
@@ -315,7 +311,7 @@ const AudioPlayer = () => {
       });
       
       if (mediaFiles.length === 0) {
-        alert(`Please select supported media files.\n\nSupported formats:\nAudio: ${SUPPORTED_FORMATS.audio.join(', ')}\nVideo: ${SUPPORTED_FORMATS.video.join(', ')}`);
+        alert(`Choisissez des fichiers compatibles.\n\nFormats acceptés :\nAudio : ${SUPPORTED_FORMATS.audio.join(', ')}\nVidéo : ${SUPPORTED_FORMATS.video.join(', ')}`);
         return;
       }
       
@@ -324,7 +320,7 @@ const AudioPlayer = () => {
         return {
           id: index,
           title: file.name.replace(/\.[^/.]+$/, ""),
-          artist: mediaType === 'video' ? "Video File" : "Audio File",
+          artist: mediaType === 'video' ? "Fichier vidéo" : "Fichier audio",
           src: URL.createObjectURL(file),
           file: file,
           type: mediaType,
@@ -339,7 +335,7 @@ const AudioPlayer = () => {
       setIsYouTubeMode(false);
       setShowYouTubePlayer(false);
       setCurrentMediaType(newTracks[0]?.type || 'audio');
-      setFolderName(`${mediaFiles.length} file(s) selected`);
+      setFolderName(`${mediaFiles.length} fichier${mediaFiles.length > 1 ? 's' : ''}`);
       
       if (audioRef.current && newTracks[0]) {
         audioRef.current.src = newTracks[0].src;
@@ -407,7 +403,6 @@ const AudioPlayer = () => {
     setVolume(newVolume);
     if (isYouTubeMode && youTubePlayer) {
       youTubePlayer.setVolume(newVolume * 100);
-      setYouTubeVolume(newVolume * 100);
     } else if (!isYouTubeMode && audioRef.current) {
       audioRef.current.volume = newVolume;
     }
@@ -415,14 +410,18 @@ const AudioPlayer = () => {
 
   const handlePlaybackRateChange = (e) => {
     const rate = parseFloat(e.target.value);
+    setPlaybackRate(rate);
     if (isYouTubeMode && youTubePlayer) {
       youTubePlayer.setPlaybackRate(rate);
     } else if (!isYouTubeMode && audioRef.current) {
+      // defaultPlaybackRate conserve la vitesse au changement de morceau
+      audioRef.current.defaultPlaybackRate = rate;
       audioRef.current.playbackRate = rate;
     }
   };
 
   const closeYouTubePlayer = () => {
+    clearInterval(youTubeTimerRef.current);
     if (youTubePlayer) {
       try {
         youTubePlayer.stopVideo();
@@ -436,10 +435,18 @@ const AudioPlayer = () => {
     setYouTubePlayer(null);
     setProgress(0);
     setCurrentTime(0);
-    if (audioRef.current && localTracks[currentTrackIndex]) {
-      audioRef.current.src = localTracks[currentTrackIndex].src;
-      audioRef.current.load();
+  };
+
+  // Clic dans la playlist : lance le morceau, ou met en pause celui qui joue déjà
+  const playTrack = (index) => {
+    if (!isYouTubeMode && index === currentTrackIndex) {
+      togglePlay();
+      return;
     }
+    if (isYouTubeMode) closeYouTubePlayer();
+    setCurrentTrackIndex(index);
+    setCurrentMediaType(tracks[index]?.type || 'audio');
+    setIsPlaying(true);
   };
 
   const searchYouTubeMusic = async (e) => {
@@ -476,12 +483,12 @@ const AudioPlayer = () => {
           }
         })));
       } else {
-        setSearchError('No results found');
+        setSearchError('Aucun résultat. Essayez un autre titre ou un autre artiste.');
         setSearchResults([]);
       }
     } catch (err) {
       console.error('Search error:', err);
-      setSearchError('Search error. Please check your YouTube API key.');
+      setSearchError('La recherche YouTube a échoué. Vérifiez la clé API et son quota.');
       setSearchResults([]);
     } finally {
       setIsSearching(false);
@@ -489,12 +496,10 @@ const AudioPlayer = () => {
   };
 
   const playYouTubeTrack = (videoId, title, channelTitle) => {
-    if (youTubePlayer) {
-      try {
-        youTubePlayer.destroy();
-      } catch { /* ignoré : lecture déjà arrêtée */ }
-    }
-    
+    audioRef.current?.pause();
+    // Une vidéo est déjà ouverte : on réutilise son lecteur
+    if (youTubePlayer) youTubePlayer.loadVideoById(videoId);
+
     setCurrentYouTubeTitle(title);
     setCurrentYouTubeArtist(channelTitle);
     setCurrentYouTubeId(videoId);
@@ -510,16 +515,19 @@ const AudioPlayer = () => {
   const onYouTubePlayerReady = (event) => {
     const player = event.target;
     setYouTubePlayer(player);
-    player.setVolume(youTubeVolume);
+    player.setVolume(volume * 100);
+    player.setPlaybackRate(playbackRate);
     
     const dur = player.getDuration();
     setDuration(dur);
     
-    const updateTime = setInterval(() => {
+    clearInterval(youTubeTimerRef.current);
+    youTubeTimerRef.current = setInterval(() => {
       if (player && player.getCurrentTime) {
         const current = player.getCurrentTime();
         const dur = player.getDuration();
         if (current && dur) {
+          setDuration(dur);
           setCurrentTime(current);
           setProgress((current / dur) * 100);
         }
@@ -535,34 +543,36 @@ const AudioPlayer = () => {
         setIsPlaying(false);
         setProgress(0);
         setCurrentTime(0);
-        clearInterval(updateTime);
       }
     });
     
     player.playVideo();
   };
 
-  const seekTo = (e) => {
-    if (youTubePlayer && duration) {
-      const progressBar = e.currentTarget;
-      const rect = progressBar.getBoundingClientRect();
-      const clickX = e.clientX - rect.left;
-      const width = rect.width;
-      const newTime = (clickX / width) * duration;
-      youTubePlayer.seekTo(newTime, true);
-      setCurrentTime(newTime);
-      setProgress((newTime / duration) * 100);
-    }
+  const handleSeek = (e) => {
+    if (!duration) return;
+    const percent = parseFloat(e.target.value);
+    const newTime = (percent / 100) * duration;
+    if (isYouTubeMode) youTubePlayer?.seekTo(newTime, true);
+    else if (audioRef.current) audioRef.current.currentTime = newTime;
+    setCurrentTime(newTime);
+    setProgress(percent);
   };
 
-  const handleLocalProgressClick = (e) => {
-    if (!isYouTubeMode && audioRef.current && duration) {
-      const rect = e.currentTarget.getBoundingClientRect();
-      const clickX = e.clientX - rect.left;
-      const width = rect.width;
-      const newTime = (clickX / width) * duration;
-      audioRef.current.currentTime = newTime;
+  // Branche l'analyse du son sur le lecteur (le navigateur exige un premier clic avant)
+  const connectAnalyser = () => {
+    if (!analyserRef.current) {
+      const context = new (window.AudioContext || window.webkitAudioContext)();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0.82;
+      analyser.minDecibels = -85;
+      analyser.maxDecibels = -12;
+      context.createMediaElementSource(audioRef.current).connect(analyser);
+      analyser.connect(context.destination);
+      analyserRef.current = analyser;
     }
+    analyserRef.current.context.resume();
   };
 
   useEffect(() => {
@@ -635,7 +645,10 @@ const AudioPlayer = () => {
         }
       };
       
-      const handlePlay = () => setIsPlaying(true);
+      const handlePlay = () => {
+        connectAnalyser();
+        setIsPlaying(true);
+      };
       // En fin de morceau, le navigateur émet aussi « pause » : on l'ignore pour enchaîner sur le suivant.
       const handlePause = () => {
         if (!audio.ended) setIsPlaying(false);
@@ -658,327 +671,223 @@ const AudioPlayer = () => {
     }
   }, [isYouTubeMode, repeat, nextTrack, volume, tracks, currentTrackIndex]);
 
-  // Visualizer effect
+  // Visualiseur : dessine les fréquences réelles du morceau en cours
   useEffect(() => {
+    if (isYouTubeMode) return;
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    
     const ctx = canvas.getContext('2d');
-    let animationId = null;
-    let isDrawing = true;
+    const barCount = 56;
+    const levels = new Array(barCount).fill(0);
+    const bins = new Uint8Array(1024);
+    let frame = null;
 
-    const drawAnimatedBars = () => {
-      if (!isDrawing) return;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const barCount = 40;
-      const barWidth = canvas.width / barCount;
-      
+    const draw = () => {
+      const { width, height } = canvas;
+      if (isPlaying && analyserRef.current) analyserRef.current.getByteFrequencyData(bins);
+      else bins.fill(0);
+
+      ctx.clearRect(0, 0, width, height);
+      const step = width / barCount;
+      let moving = false;
       for (let i = 0; i < barCount; i++) {
-        const barHeight = (Math.sin(Date.now() * 0.005 + i * 0.3) + 1) * 30 + 10;
-        const hue = (Date.now() * 0.5 + i * 10) % 360;
-        ctx.fillStyle = `hsl(${hue}, 100%, 60%)`;
-        ctx.fillRect(i * barWidth, canvas.height - barHeight, barWidth - 2, barHeight);
+        // Échelle logarithmique : graves à gauche, aigus à droite
+        const from = Math.floor(2 * Math.pow(350, i / barCount));
+        const to = Math.max(from + 1, Math.floor(2 * Math.pow(350, (i + 1) / barCount)));
+        let peak = 0;
+        for (let b = from; b < to; b++) peak = Math.max(peak, bins[b]);
+        levels[i] = Math.max(peak / 255, levels[i] - 0.03);
+        if (levels[i] > 0) moving = true;
+        const barHeight = Math.max(4, levels[i] * height);
+        ctx.fillStyle = levels[i] > 0.8 ? '#ff5fa8' : '#41d3f5';
+        ctx.fillRect(i * step, height - barHeight, step - 6, barHeight);
       }
-      
-      animationId = requestAnimationFrame(drawAnimatedBars);
+      if (isPlaying || moving) frame = requestAnimationFrame(draw);
     };
 
-    drawAnimatedBars();
-
-    return () => {
-      isDrawing = false;
-      if (animationId) cancelAnimationFrame(animationId);
-    };
-  }, []);
-
-  // Background animation effect
-  useEffect(() => {
-    const background = document.body;
-    let intensity = 0;
-    let increasing = true;
-
-    const animateBackground = () => {
-      if (increasing) {
-        intensity += 0.005;
-        if (intensity >= 1) increasing = false;
-      } else {
-        intensity -= 0.005;
-        if (intensity <= 0.3) increasing = true;
-      }
-      
-      background.style.background = `linear-gradient(-45deg, 
-        rgb(10, 10, 10) 0%, 
-        rgb(${Math.floor(26 + intensity * 30)}, ${Math.floor(10 + intensity * 20)}, ${Math.floor(46 + intensity * 40)}) 25%, 
-        rgb(${Math.floor(22 + intensity * 25)}, ${Math.floor(33 + intensity * 35)}, ${Math.floor(62 + intensity * 50)}) 50%, 
-        rgb(${Math.floor(45 + intensity * 40)}, ${Math.floor(27 + intensity * 30)}, ${Math.floor(105 + intensity * 60)}) 75%, 
-        rgb(15, 15, 35) 100%)`;
-      background.style.backgroundSize = '400% 400%';
-      
-      animationRef.current = requestAnimationFrame(animateBackground);
-    };
-
-    animateBackground();
-
-    return () => {
-      if (animationRef.current) cancelAnimationFrame(animationRef.current);
-    };
-  }, []);
+    draw();
+    return () => cancelAnimationFrame(frame);
+  }, [isPlaying, isYouTubeMode]);
 
   const currentTitle = isYouTubeMode ? currentYouTubeTitle : (tracks[currentTrackIndex]?.title || "");
   const currentArtist = isYouTubeMode ? currentYouTubeArtist : (tracks[currentTrackIndex]?.artist || "");
-  const currentType = isYouTubeMode ? 'video' : (tracks[currentTrackIndex]?.type || 'audio');
-  const mediaIcon = isYouTubeMode ? '🎬' : getMediaIcon(currentType, tracks[currentTrackIndex]?.isExtracted);
+  const showResults = showSearchResults && (isSearching || searchError || searchResults.length > 0);
 
   return (
-    <div className="app-container">
-      {/* Barre de progression d'extraction */}
-      {extractingAudio && (
-        <div className="extraction-progress">
-          <div className="extraction-bar">
-            <div className="extraction-fill" style={{ width: `${extractProgress}%` }}></div>
-          </div>
-          <span>🎧 Extracting audio... {Math.round(extractProgress)}%</span>
-        </div>
-      )}
-
-      {/* YouTube Popup */}
-      {showYouTubePlayer && (
-        <div className="youtube-side-popup">
-          <div className="youtube-popup-header">
-            <div className="youtube-popup-title">
-              <span>🎵 YouTube Music</span>
-              <span className="youtube-badge">Playing</span>
-            </div>
-            <button className="close-popup-btn" onClick={closeYouTubePlayer}>✕</button>
-          </div>
-          <div className="youtube-popup-content">
-            <div className="youtube-track-info">
-              <div className="youtube-track-title">{currentYouTubeTitle.substring(0, 50)}</div>
-              <div className="youtube-track-artist">{currentYouTubeArtist}</div>
-            </div>
-            <div className="youtube-player-wrapper">
-              <div id="youtube-player" ref={iframeRef} style={{ width: '100%', height: '180px', backgroundColor: '#000', borderRadius: '12px' }}></div>
-            </div>
-            <div className="youtube-controls">
-              <div className="youtube-progress-info">
-                <span>{formatTime(currentTime)}</span>
-                <div className="youtube-progress" onClick={seekTo}>
-                  <div className="youtube-progress-filled" style={{ width: `${progress || 0}%` }}></div>
-                </div>
-                <span>{formatTime(duration)}</span>
-              </div>
-              <div className="youtube-buttons">
-                <button className="youtube-play-btn" onClick={togglePlay}>
-                  {isPlaying ? '⏸' : '▶'}
-                </button>
-                <button className="youtube-close-btn" onClick={closeYouTubePlayer}>
-                  ⏹️ Stop
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Lecteur Audio Principal */}
-      <div className="audio-player">
-        {/* Section Dossier Local */}
-        <div className="folder-section">
-          <div className="folder-buttons">
-            <button className="folder-btn" onClick={handleFolderSelect}>
-              📁 Select Media Folder
-            </button>
-            <button className="folder-btn" onClick={handleFileSelect}>
-              🎬 Select Media Files
-            </button>
-          </div>
-          {localTracks.length > 0 && (
-            <div className="folder-info">
-              <span className="folder-name">📂 {folderName}</span>
-              <span className="track-count">
-                {localTracks.filter(t => t.type === 'audio' && !t.isExtracted).length} 🎵 audio • 
-                {localTracks.filter(t => t.type === 'video').length} 🎬 video • 
-                {localTracks.filter(t => t.isExtracted).length} 🎧 extracted
-              </span>
+    <div className="app">
+      <main className="deck">
+        <div className="screen">
+          <canvas ref={canvasRef} width={1120} height={360} className="visualizer" hidden={isYouTubeMode} aria-hidden="true" />
+          {showYouTubePlayer && (
+            <div className="video">
+              <div ref={iframeRef}></div>
             </div>
           )}
         </div>
 
-        {/* Search Section */}
-        <div className="search-section">
-          <form onSubmit={searchYouTubeMusic} className="search-form">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search music on YouTube..."
-              className="search-input"
-            />
-            <button type="submit" className="search-btn" disabled={isSearching}>
-              {isSearching ? 'Searching...' : 'Search'}
+        <div className="now">
+          <div className="now-text">
+            <h1>{currentTitle}</h1>
+            <p>{currentArtist}</p>
+          </div>
+          {isYouTubeMode && (
+            <button className="btn" onClick={closeYouTubePlayer}>
+              <Icon name="close" /> Fermer la vidéo
             </button>
-          </form>
-          
-          {searchError && <div className="search-error">{searchError}</div>}
-          
-          {showSearchResults && searchResults.length > 0 && (
-            <div className="search-results-container">
-              <div className="search-results-header">
-                <span>YouTube Results</span>
-                <button className="close-results-btn" onClick={() => setShowSearchResults(false)}>✕</button>
-              </div>
-              <ul className="search-results">
-                {searchResults.map((item, idx) => (
-                  <li 
-                    key={item.id.videoId || idx}
-                    onClick={() => playYouTubeTrack(item.id.videoId, item.snippet.title, item.snippet.channelTitle)}
-                    className="search-result-item"
-                  >
-                    <img src={item.snippet.thumbnails.default.url} alt={item.snippet.title} className="result-thumbnail" />
-                    <div className="result-info">
-                      <div className="result-title">{item.snippet.title.substring(0, 50)}</div>
-                      <div className="result-artist">{item.snippet.channelTitle}</div>
-                    </div>
-                    <button className="play-result-btn">▶️</button>
-                  </li>
-                ))}
-              </ul>
-            </div>
           )}
         </div>
 
-        {/* Track Info avec icône de type */}
-        <div className="track-info">
-          <h1 className="track-title">
-            <span className="media-type-icon">{mediaIcon}</span> {currentTitle.substring(0, 60)}
-          </h1>
-          <p className="track-artist">{currentArtist}</p>
-        </div>
-
-        {/* Audio element */}
         <audio ref={audioRef} />
 
-        {/* Visualizer */}
-        <canvas ref={canvasRef} width={600} height={120} className="waveform" />
-
-        {/* Progress Section */}
-        <div className="progress-section">
-          <div className="progress" onClick={isYouTubeMode ? seekTo : handleLocalProgressClick}>
-            <div className="progress-filled" style={{ width: `${progress || 0}%` }}></div>
-          </div>
-          <div className="time-info">
+        <div className="seek">
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="0.1"
+            value={progress || 0}
+            onChange={handleSeek}
+            style={{ '--fill': `${progress || 0}%` }}
+            aria-label="Position dans le morceau"
+            aria-valuetext={`${formatTime(currentTime)} sur ${formatTime(duration)}`}
+          />
+          <div className="times">
             <span>{formatTime(currentTime)}</span>
             <span>{formatTime(duration)}</span>
           </div>
         </div>
 
-        {/* Main Controls */}
         <div className="controls">
-          <button className="control-btn" onClick={prevTrack} disabled={isYouTubeMode}>
-            <span>⏮</span>
+          <button className={`round ${shuffle ? 'on' : ''}`} onClick={() => setShuffle(!shuffle)} disabled={isYouTubeMode} aria-pressed={shuffle} aria-label="Lecture aléatoire" title="Lecture aléatoire">
+            <Icon name="shuffle" />
           </button>
-          <button className={`control-btn play-btn ${isPlaying ? 'playing' : ''}`} onClick={togglePlay}>
-            <span>{isPlaying ? '⏸' : '▶'}</span>
+          <button className="round" onClick={prevTrack} disabled={isYouTubeMode} aria-label="Morceau précédent" title="Morceau précédent">
+            <Icon name="prev" />
           </button>
-          <button className="control-btn" onClick={nextTrack} disabled={isYouTubeMode}>
-            <span>⏭</span>
+          <button className="round play-btn" onClick={togglePlay} aria-label={isPlaying ? 'Pause' : 'Lecture'} title={isPlaying ? 'Pause' : 'Lecture'}>
+            <Icon name={isPlaying ? 'pause' : 'play'} />
+          </button>
+          <button className="round" onClick={nextTrack} disabled={isYouTubeMode} aria-label="Morceau suivant" title="Morceau suivant">
+            <Icon name="next" />
+          </button>
+          <button className={`round ${repeat ? 'on' : ''}`} onClick={() => setRepeat(!repeat)} disabled={isYouTubeMode} aria-pressed={repeat} aria-label="Répéter le morceau" title="Répéter le morceau">
+            <Icon name="repeat" />
           </button>
         </div>
 
-        {/* Options */}
-        <div className="options">
-          <div className="option-group">
-            <button onClick={() => !isYouTubeMode && setShuffle(!shuffle)} className={`option-btn ${shuffle ? 'active' : ''}`} disabled={isYouTubeMode}>
-              <span>🔀</span> Shuffle
-            </button>
-            <button onClick={() => !isYouTubeMode && setRepeat(!repeat)} className={`option-btn ${repeat ? 'active' : ''}`} disabled={isYouTubeMode}>
-              <span>🔁</span> Repeat
-            </button>
-          </div>
-
-          <div className="option-group">
-            <select 
-              className="speed-selector" 
-              value={isYouTubeMode ? (youTubePlayer?.getPlaybackRate() || 1) : (audioRef.current?.playbackRate || 1)} 
-              onChange={handlePlaybackRateChange}
-            >
-              <option value="0.5">0.5x</option>
-              <option value="0.75">0.75x</option>
-              <option value="1">1x</option>
-              <option value="1.25">1.25x</option>
-              <option value="1.5">1.5x</option>
-              <option value="2">2x</option>
+        <div className="settings">
+          <label className="volume">
+            <Icon name="volume" />
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value={volume}
+              onChange={handleVolumeChange}
+              style={{ '--fill': `${volume * 100}%` }}
+              aria-label="Volume"
+            />
+          </label>
+          <label className="speed">
+            Vitesse
+            <select value={playbackRate} onChange={handlePlaybackRateChange}>
+              {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
+                <option key={rate} value={rate}>{String(rate).replace('.', ',')}×</option>
+              ))}
             </select>
-
-            <div className="volume-control">
-              <span className="volume-icon">🔊</span>
-              <input 
-                type="range" 
-                min="0" 
-                max="1" 
-                step="0.01" 
-                value={volume}
-                onChange={handleVolumeChange} 
-                className="volume-slider" 
-              />
-            </div>
-          </div>
+          </label>
         </div>
+      </main>
 
-        {/* Playlist avec boutons d'extraction et de téléchargement */}
-        {!isYouTubeMode && tracks.length > 0 && (
-          <ul className="playlist">
-            {tracks.map((track, index) => (
-              <li
-                key={track.id || index}
-                className={index === currentTrackIndex ? 'active' : ''}
-              >
-                <span className="playlist-icon" onClick={() => setCurrentTrackIndex(index)}>
-                  {getMediaIcon(track.type, track.isExtracted)}
-                </span>
-                <span className="playlist-title" onClick={() => setCurrentTrackIndex(index)}>
-                  {track.title}
-                </span>
-                <span className="playlist-artist" onClick={() => setCurrentTrackIndex(index)}>
-                  {track.artist}
-                </span>
-                {track.type === 'video' && !track.isExtracted && (
-                  <button 
-                    className="extract-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleExtractAudio(index);
-                    }}
-                    title="Extract audio from this video"
-                  >
-                    🎧 Extract Audio
-                  </button>
-                )}
-                {track.isExtracted && (
-                  <>
-                    <button 
-                      className="download-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDownloadTrack(track);
-                      }}
-                      title="Download extracted audio"
-                    >
-                      💾 Download
+      <section className="library" aria-label="Bibliothèque">
+        <form onSubmit={searchYouTubeMusic} className="search">
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Artiste ou titre sur YouTube"
+            aria-label="Rechercher sur YouTube"
+          />
+          <button type="submit" className="btn primary" disabled={isSearching}>
+            <Icon name="search" /> Rechercher
+          </button>
+        </form>
+
+        {showResults ? (
+          <>
+            <div className="list-head">
+              <h2>Résultats YouTube</h2>
+              <button className="btn" onClick={() => { setShowSearchResults(false); setSearchError(''); }}>
+                Retour à la playlist
+              </button>
+            </div>
+            {isSearching && <p className="notice" role="status">Recherche en cours…</p>}
+            {searchError && <p className="notice error" role="alert">{searchError}</p>}
+            {!isSearching && (
+              <ul className="list">
+                {searchResults.map((item, idx) => (
+                  <li key={item.id.videoId || idx}>
+                    <button className="row" onClick={() => playYouTubeTrack(item.id.videoId, item.snippet.title, item.snippet.channelTitle)}>
+                      <img src={item.snippet.thumbnails.default.url} alt="" width="64" height="48" />
+                      <span className="row-text">
+                        <span className="row-title">{item.snippet.title}</span>
+                        <span className="row-sub">{item.snippet.channelTitle}</span>
+                      </span>
                     </button>
-                    <span className="extracted-badge" title="Audio extracted from video">
-                      🎧 Extracted
-                    </span>
-                  </>
-                )}
-                {track.fileSize && (
-                  <span className="file-size">{formatFileSize(track.fileSize)}</span>
-                )}
-              </li>
-            ))}
-          </ul>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="list-head">
+              <h2>{localTracks.length > 0 ? folderName : 'Playlist'}</h2>
+              <div className="open">
+                <button className="btn" onClick={handleFolderSelect}><Icon name="folder" /> Dossier</button>
+                <button className="btn" onClick={handleFileSelect}><Icon name="file" /> Fichiers</button>
+              </div>
+            </div>
+
+            {extractingAudio && (
+              <div className="notice" role="status">
+                Extraction de l'audio : {Math.round(extractProgress)} %
+                <progress max="100" value={extractProgress}></progress>
+              </div>
+            )}
+
+            <ul className="list">
+              {tracks.map((track, index) => {
+                const active = !isYouTubeMode && index === currentTrackIndex;
+                return (
+                  <li key={track.src} className={active ? 'active' : ''}>
+                    <button className="row" onClick={() => playTrack(index)} aria-current={active ? 'true' : undefined}>
+                      <span className="row-icon"><Icon name={active && isPlaying ? 'pause' : 'play'} /></span>
+                      <span className="row-text">
+                        <span className="row-title">{track.title}</span>
+                        <span className="row-sub">
+                          {track.isExtracted ? 'Audio extrait' : track.artist}
+                          {track.fileSize ? `, ${formatFileSize(track.fileSize)}` : ''}
+                        </span>
+                      </span>
+                    </button>
+                    {track.type === 'video' && !track.isExtracted && (
+                      <button className="btn" onClick={() => handleExtractAudio(index)} disabled={extractingAudio}>
+                        Extraire l'audio
+                      </button>
+                    )}
+                    {track.isExtracted && (
+                      <button className="btn" onClick={() => handleDownloadTrack(track)}>
+                        <Icon name="download" /> Télécharger
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
-      </div>
+      </section>
     </div>
   );
 };

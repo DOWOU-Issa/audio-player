@@ -17,7 +17,7 @@ Un lecteur audio/vidéo professionnel avec extraction audio intégrée, recherch
 ###  Recherche YouTube
 - Recherche directe depuis l'application
 - Résultats avec miniatures
-- Lecture instantanée dans un popup déplaçable
+- Lecture directement dans le lecteur
 
 ###  Extraction audio
 - Extraire l'audio de n'importe quelle vidéo
@@ -25,8 +25,8 @@ Un lecteur audio/vidéo professionnel avec extraction audio intégrée, recherch
 - Téléchargement du fichier extrait
 
 ###  Interface DJ
-- Égaliseur animé en temps réel
-- Dégradé de fond réactif à la musique
+- Visualiseur des fréquences réelles du morceau
+- Platine et playlist côte à côte, empilées sur mobile
 - Contrôles complets : Play/Pause, Shuffle, Repeat
 - Vitesse de lecture : 0.5x à 2x
 - Curseur de volume dynamique
