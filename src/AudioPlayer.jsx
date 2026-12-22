@@ -4,6 +4,22 @@ import { YOUTUBE_API_KEY, asset } from './config.js';
 
 /* global YT */
 
+// Default tracks (fallback).
+// Hors du composant : recréée à chaque rendu, la liste relancerait le morceau depuis le début.
+const defaultTracks = [
+  { title: "Minimum ca", artist: "inconnu", src: asset("Minimum_ca.mp3"), type: "audio", isExtracted: false, fileSize: null },
+  { title: "Agneterepopi", artist: "Coni", src: asset("Agnaterepopi.mp3"), type: "audio", isExtracted: false, fileSize: null },
+  { title: "Motivation sport", artist: "Art", src: asset("motivation.mp3"), type: "audio", isExtracted: false, fileSize: null },
+  { title: "HOTEL LOBBY COLORS SHOW", artist: "Quavo/Takeoff", src: asset("HOTEL_LOBBY.mp3"), type: "audio", isExtracted: false, fileSize: null },
+  { title: "Graine de sablier", artist: "DAMSO", src: asset("Graine_de_sablier.mp3"), type: "audio", isExtracted: false, fileSize: null },
+  { title: "Une ame pour deux", artist: "DAMSO", src: asset("Une_ame_pour_deux.mp3"), type: "audio", isExtracted: false, fileSize: null },
+  { title: "Dieu ne ment jamais", artist: "DAMSO", src: asset("Dieu_ne_ment_jamais.mp3"), type: "audio", isExtracted: false, fileSize: null }
+];
+
+// L'API YouTube renvoie des titres encodés en HTML (&#39;, &amp;...) : on les décode en texte simple.
+const decodeHtml = (text) =>
+  new DOMParser().parseFromString(text, 'text/html').documentElement.textContent;
+
 const AudioPlayer = () => {
   const audioRef = useRef(null);
   const canvasRef = useRef(null);
@@ -50,17 +66,6 @@ const AudioPlayer = () => {
   };
   
   const ALL_SUPPORTED_EXTENSIONS = [...SUPPORTED_FORMATS.audio, ...SUPPORTED_FORMATS.video];
-
-  // Default tracks (fallback)
-  const defaultTracks = [
-    { title: "Minimum ca", artist: "inconnu", src: asset("Minimum_ca.mp3"), type: "audio", isExtracted: false, fileSize: null },
-    { title: "Agneterepopi", artist: "Coni", src: asset("Agnaterepopi.mp3"), type: "audio", isExtracted: false, fileSize: null },
-    { title: "Motivation sport", artist: "Art", src: asset("motivation.mp3"), type: "audio", isExtracted: false, fileSize: null },
-    { title: "HOTEL LOBBY COLORS SHOW", artist: "Quavo/Takeoff", src: asset("HOTEL_LOBBY.mp3"), type: "audio", isExtracted: false, fileSize: null },
-    { title: "Graine de sablier", artist: "DAMSO", src: asset("Graine_de_sablier.mp3"), type: "audio", isExtracted: false, fileSize: null },
-    { title: "Une ame pour deux", artist: "DAMSO", src: asset("Une_ame_pour_deux.mp3"), type: "audio", isExtracted: false, fileSize: null },
-    { title: "Dieu ne ment jamais", artist: "DAMSO", src: asset("Dieu_ne_ment_jamais.mp3"), type: "audio", isExtracted: false, fileSize: null }
-  ];
 
   const tracks = localTracks.length > 0 ? localTracks : defaultTracks;
 
@@ -462,7 +467,14 @@ const AudioPlayer = () => {
       }
       
       if (data.items && data.items.length > 0) {
-        setSearchResults(data.items);
+        setSearchResults(data.items.map((item) => ({
+          ...item,
+          snippet: {
+            ...item.snippet,
+            title: decodeHtml(item.snippet.title),
+            channelTitle: decodeHtml(item.snippet.channelTitle)
+          }
+        })));
       } else {
         setSearchError('No results found');
         setSearchResults([]);
@@ -624,7 +636,10 @@ const AudioPlayer = () => {
       };
       
       const handlePlay = () => setIsPlaying(true);
-      const handlePause = () => setIsPlaying(false);
+      // En fin de morceau, le navigateur émet aussi « pause » : on l'ignore pour enchaîner sur le suivant.
+      const handlePause = () => {
+        if (!audio.ended) setIsPlaying(false);
+      };
 
       audio.addEventListener('timeupdate', updateProgress);
       audio.addEventListener('loadedmetadata', setAudioDuration);
