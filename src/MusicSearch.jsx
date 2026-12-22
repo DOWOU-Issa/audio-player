@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { YOUTUBE_API_KEY } from './config.js';
 
 const MusicSearch = ({ onPlayTrack }) => {
   const [query, setQuery] = useState('');
@@ -7,7 +8,6 @@ const MusicSearch = ({ onPlayTrack }) => {
   const [error, setError] = useState('');
 
   // Remplacez par votre clé API YouTube
-  const YOUTUBE_API_KEY = 'votre cle API youtube';
 
   const searchMusic = async (e) => {
     e.preventDefault();

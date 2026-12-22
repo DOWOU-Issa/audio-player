@@ -43,3 +43,32 @@ npm install
 
 # Démarrer le serveur de développement
 npm run dev
+```
+
+##  Configuration de la recherche YouTube
+
+La recherche YouTube utilise l'API *YouTube Data API v3*. La clé n'est **jamais** écrite dans le code :
+
+```bash
+cp .env.example .env
+# puis renseigner VITE_YOUTUBE_API_KEY=votre_clé dans .env
+```
+
+Sans clé, tout le reste du lecteur fonctionne (lecture locale, extraction audio, visualiseur) ; seule la recherche est désactivée, avec un message explicite.
+
+##  Scripts
+
+| Commande | Rôle |
+|---|---|
+| `npm run dev` | Serveur de développement |
+| `npm run build` | Build de production (dossier `dist/`) |
+| `npm run lint` | Analyse ESLint |
+| `npm run deploy` | Publication sur GitHub Pages |
+
+##  Morceaux de démonstration
+
+Les fichiers de `public/audio/` servent de playlist par défaut. Ils sont présents à titre de démonstration personnelle : les droits des morceaux appartiennent à leurs auteurs et interprètes. Pour une réutilisation, remplacez-les par vos propres fichiers (et mettez à jour la liste `defaultTracks` dans `src/AudioPlayer.jsx`).
+
+##  Licence
+
+Code sous licence [MIT](LICENSE). La licence ne couvre pas les morceaux de démonstration.

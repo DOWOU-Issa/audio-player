@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import './style.css';
+import { YOUTUBE_API_KEY, asset } from './config.js';
+
+/* global YT */
 
 const AudioPlayer = () => {
   const audioRef = useRef(null);
@@ -18,9 +21,9 @@ const AudioPlayer = () => {
   
   // Local media files states
   const [localTracks, setLocalTracks] = useState([]);
-  const [isLocalMode, setIsLocalMode] = useState(true);
+  const [, setIsLocalMode] = useState(true);
   const [folderName, setFolderName] = useState('No folder selected');
-  const [currentMediaType, setCurrentMediaType] = useState('audio');
+  const [, setCurrentMediaType] = useState('audio');
   const [extractingAudio, setExtractingAudio] = useState(false);
   const [extractProgress, setExtractProgress] = useState(0);
   
@@ -50,19 +53,16 @@ const AudioPlayer = () => {
 
   // Default tracks (fallback)
   const defaultTracks = [
-    { title: "Minimum ca", artist: "inconnu", src: "/Minimum_ca.mp3", type: "audio", isExtracted: false, fileSize: null },
-    { title: "Agneterepopi", artist: "Coni", src: "/Agnaterepopi.mp3", type: "audio", isExtracted: false, fileSize: null },
-    { title: "Motivation sport", artist: "Art", src: "/motivation.mp3", type: "audio", isExtracted: false, fileSize: null },
-    { title: "HOTEL LOBBY COLORS SHOW", artist: "Quavo/Takeoff", src: "/HOTEL_LOBBY.mp3", type: "audio", isExtracted: false, fileSize: null },
-    { title: "Graine de sablier", artist: "DAMSO", src: "/Graine_de_sablier.mp3", type: "audio", isExtracted: false, fileSize: null },
-    { title: "Une ame pour deux", artist: "DAMSO", src: "/Une_ame_pour_deux.mp3", type: "audio", isExtracted: false, fileSize: null },
-    { title: "Dieu ne ment jamais", artist: "DAMSO", src: "/Dieu_ne_ment_jamais.mp3", type: "audio", isExtracted: false, fileSize: null }
+    { title: "Minimum ca", artist: "inconnu", src: asset("Minimum_ca.mp3"), type: "audio", isExtracted: false, fileSize: null },
+    { title: "Agneterepopi", artist: "Coni", src: asset("Agnaterepopi.mp3"), type: "audio", isExtracted: false, fileSize: null },
+    { title: "Motivation sport", artist: "Art", src: asset("motivation.mp3"), type: "audio", isExtracted: false, fileSize: null },
+    { title: "HOTEL LOBBY COLORS SHOW", artist: "Quavo/Takeoff", src: asset("HOTEL_LOBBY.mp3"), type: "audio", isExtracted: false, fileSize: null },
+    { title: "Graine de sablier", artist: "DAMSO", src: asset("Graine_de_sablier.mp3"), type: "audio", isExtracted: false, fileSize: null },
+    { title: "Une ame pour deux", artist: "DAMSO", src: asset("Une_ame_pour_deux.mp3"), type: "audio", isExtracted: false, fileSize: null },
+    { title: "Dieu ne ment jamais", artist: "DAMSO", src: asset("Dieu_ne_ment_jamais.mp3"), type: "audio", isExtracted: false, fileSize: null }
   ];
 
   const tracks = localTracks.length > 0 ? localTracks : defaultTracks;
-
-  // YouTube API Key
-  const YOUTUBE_API_KEY = 'Votre cle API youtube ';
 
   const formatTime = (time) => {
     if (isNaN(time) || !time || time === Infinity) return '00:00';
@@ -422,7 +422,7 @@ const AudioPlayer = () => {
       try {
         youTubePlayer.stopVideo();
         youTubePlayer.destroy();
-      } catch(e) {}
+      } catch { /* ignoré : lecture déjà arrêtée */ }
     }
     setShowYouTubePlayer(false);
     setIsYouTubeMode(false);
@@ -440,6 +440,12 @@ const AudioPlayer = () => {
   const searchYouTubeMusic = async (e) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
+
+    if (!YOUTUBE_API_KEY) {
+      setSearchError('Recherche YouTube indisponible : aucune clé API configurée (voir .env.example).');
+      setShowSearchResults(true);
+      return;
+    }
 
     setIsSearching(true);
     setSearchError('');
@@ -474,7 +480,7 @@ const AudioPlayer = () => {
     if (youTubePlayer) {
       try {
         youTubePlayer.destroy();
-      } catch(e) {}
+      } catch { /* ignoré : lecture déjà arrêtée */ }
     }
     
     setCurrentYouTubeTitle(title);
